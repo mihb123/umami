@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths-ignore:
       - '**.md'
+      - 'deploy/**'
   pull_request:
     branches: [main]
   workflow_dispatch:

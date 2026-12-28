@@ -1,0 +1,62 @@
+name: umami
+
+services:
+  db:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: umami
+      POSTGRES_DB: umami
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Đặt POSTGRES_PASSWORD trong .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    image: ${IMAGE:-minhchu1336/umami}:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${PORT:-7030}:3000"
+    environment:
+      DATABASE_URL: postgresql://umami:${POSTGRES_PASSWORD}@db:5432/umami
+      APP_SECRET: ${APP_SECRET:?Đặt APP_SECRET trong .env}
+      SALT_ROTATION: fixed
+      DISABLE_BOT_CHECK: "1"
+      DISABLE_TELEMETRY: "1"
+      DISABLE_UPDATES: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  cleanup:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: umami
+      PGDATABASE: umami
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      RETENTION_DAYS: ${RETENTION_DAYS:-90}
+    volumes:
+      - ./cleanup.sh:/cleanup.sh:ro
+    entrypoint: ["sh", "/cleanup.sh"]
+    depends_on:
+      app:
+        condition: service_healthy
+    mem_limit: 64m
+
+volumes:
+  pgdata:
